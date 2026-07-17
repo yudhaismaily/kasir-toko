@@ -577,7 +577,7 @@
     </div>
 
     <script>
-        // CONFIG GOOGLE DRIVE API (Milik Mas Yudha)
+        // CONFIG GOOGLE DRIVE API
         const CLIENT_ID = '321775858558-8tdglo15lnrdjph9rh97mgfr79dfpfq0.apps.googleusercontent.com';
         const SCOPES = 'https://www.googleapis.com/auth/drive.appdata';
 
@@ -636,7 +636,14 @@
                 tokenClient = google.accounts.oauth2.initTokenClient({
                     client_id: CLIENT_ID,
                     scope: SCOPES,
-                    callback: '', 
+                    callback: async (resp) => {
+                        if (resp.error !== undefined) {
+                            throw (resp);
+                        }
+                        document.getElementById('btn-login-drive').style.display = 'none';
+                        document.getElementById('btn-backup-now').style.display = 'inline-block';
+                        document.getElementById('backup-status').innerText = 'Berhasil terhubung dengan Google Drive!';
+                    }, 
                 });
                 gisInited = true;
                 checkGSApiReady();
@@ -652,15 +659,6 @@
         }
 
         function handleAuthClick() {
-            tokenClient.callback = async (resp) => {
-                if (resp.error !== undefined) {
-                    throw (resp);
-                }
-                document.getElementById('btn-login-drive').style.display = 'none';
-                document.getElementById('btn-backup-now').style.display = 'inline-block';
-                document.getElementById('backup-status').innerText = 'Berhasil terhubung dengan Google Drive!';
-            };
-
             if (gapi.client.getToken() === null) {
                 tokenClient.requestAccessToken({prompt: 'consent'});
             } else {
@@ -756,7 +754,9 @@
             document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
             document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
             
-            event.target.classList.add('active');
+            if(event && event.target) {
+                event.target.classList.add('active');
+            }
             document.getElementById(`tab-${tabId}`).classList.add('active');
 
             if(tabId === 'inventory') {
@@ -783,19 +783,15 @@
 
             const today = new Date();
             const limitExpiry = new Date();
-            limitExpiry.setMonth(today.getMonth() + 1); // Notifikasi jika kadaluarsa dalam 30 hari
+            limitExpiry.setMonth(today.getMonth() + 1);
 
             products.forEach(p => {
                 const expDate = new Date(p.expiry);
-                
-                // 1. Cek Stok Tipis (Stok <= 5)
                 if (p.stock <= 5) {
                     alertCount++;
                     const stockMsg = p.stock === 0 ? 'HABIS!' : `Sisa ${p.stock}`;
                     notifList.innerHTML += `<div class="notif-item" style="color: var(--danger-color);">📦 <strong>[Stok Tipis]</strong> ${p.name} - ${stockMsg}</div>`;
                 }
-
-                // 2. Cek Tanggal Kedaluwarsa
                 if (expDate <= today) {
                     alertCount++;
                     notifList.innerHTML += `<div class="notif-item" style="color: var(--danger-color); font-weight: bold;">❌ <strong>[KEDALUARSA]</strong> ${p.name} (Tgl: ${p.expiry})</div>`;
@@ -809,8 +805,6 @@
         }
 
         // ================= KASIR (POS) ENGINE =================
-
-        // Scanner Enter Listener
         document.getElementById('barcode-input').addEventListener('keypress', function(e) {
             if (e.key === 'Enter') {
                 addProductByBarcode();
@@ -825,7 +819,6 @@
             const product = products.find(p => p.barcode === code);
 
             if (product) {
-                // Periksa stok
                 const cartItem = cart.find(item => item.id === product.id);
                 const currentQtyInCart = cartItem ? cartItem.qty : 0;
 
@@ -835,7 +828,6 @@
                     return;
                 }
 
-                // Periksa apakah barang expired
                 if (new Date(product.expiry) < new Date()) {
                     if (!confirm("Peringatan: Barang ini sudah kadaluarsa! Apakah Anda yakin ingin melanjutkannya?")) {
                         barcodeInput.value = '';
@@ -948,7 +940,6 @@
                 return;
             }
 
-            // Kurangi stok barang
             cart.forEach(cartItem => {
                 const prod = products.find(p => p.id === cartItem.id);
                 if (prod) {
@@ -956,10 +947,7 @@
                 }
             });
 
-            // Simpan riwayat
             const txId = "TX-" + Date.now().toString().slice(-6);
-            
-            // Format tanggal lokal YYYY-MM-DD
             const todayObj = new Date();
             const localDateStr = todayObj.toISOString().split('T')[0];
             const datetimeStr = todayObj.toLocaleString('id-ID');
@@ -967,7 +955,7 @@
             const newSale = {
                 id: txId,
                 date: datetimeStr,
-                dateKey: localDateStr, // Untuk filter ekspor
+                dateKey: localDateStr,
                 items: [...cart],
                 total: total,
                 bayar: bayar,
@@ -976,14 +964,11 @@
 
             salesHistory.unshift(newSale);
             updateStorage();
-
-            // Tampilkan Struk untuk dicetak
             showStruk(newSale);
             clearCart();
         }
 
         // ================= STRUK MODAL & THERMAL PRINT =================
-
         function showStruk(sale) {
             document.getElementById('struk-id').innerText = sale.id;
             document.getElementById('struk-date').innerText = sale.date;
@@ -1007,9 +992,7 @@
             document.getElementById('struk-bayar').innerText = 'Rp ' + sale.bayar.toLocaleString('id-ID');
             document.getElementById('struk-kembali').innerText = 'Rp ' + sale.kembali.toLocaleString('id-ID');
 
-            // Ambil identitas terbaru saat struk dipreview
             loadShopSettings();
-
             document.getElementById('strukModal').style.display = 'flex';
         }
 
@@ -1022,7 +1005,6 @@
         }
 
         // ================= INVENTARIS ENGINE =================
-
         function renderInventoryTable() {
             const query = document.getElementById('search-inventory').value.toLowerCase();
             const tbody = document.getElementById('inventory-items');
@@ -1035,7 +1017,7 @@
 
             const today = new Date();
             const thresholdDate = new Date();
-            thresholdDate.setMonth(today.getMonth() + 2); // Status "Akan Kedaluwarsa" dalam 2 bulan
+            thresholdDate.setMonth(today.getMonth() + 2);
 
             filtered.forEach(p => {
                 const expDate = new Date(p.expiry);
@@ -1071,6 +1053,14 @@
             });
         }
 
+        /* Perbaikan: fungsi ini mendengarkan event navigasi klik di tab */
+        document.querySelectorAll('.nav-tabs .tab-btn').forEach(button => {
+            button.addEventListener('click', function(e) {
+                document.querySelectorAll('.nav-tabs .tab-btn').forEach(btn => btn.classList.remove('active'));
+                this.classList.add('active');
+            });
+        });
+
         function saveProduct(e) {
             e.preventDefault();
             const id = document.getElementById('prod-id').value;
@@ -1082,11 +1072,9 @@
             const expiry = document.getElementById('prod-expiry').value;
 
             if (id) {
-                // Mode Edit
                 const index = products.findIndex(p => p.id == id);
                 products[index] = { id: parseInt(id), name, barcode, buyPrice, sellPrice, stock, expiry };
             } else {
-                // Mode Tambah Baru
                 const newId = products.length ? Math.max(...products.map(p => p.id)) + 1 : 1;
                 products.push({ id: newId, name, barcode, buyPrice, sellPrice, stock, expiry });
             }
@@ -1127,7 +1115,6 @@
         }
 
         // ================= RIWAYAT PENJUALAN =================
-
         function renderHistoryTable() {
             const tbody = document.getElementById('history-items');
             tbody.innerHTML = '';
@@ -1158,11 +1145,8 @@
 
         // ================= FITUR EKSPOR TRANSAKSI HARIAN KE CSV =================
         function exportTransactionsCSV() {
-            const today = new Date().toISOString().split('T')[0]; // Mendapatkan YYYY-MM-DD hari ini
-            
-            // Filter riwayat yang sesuai dengan hari ini
+            const today = new Date().toISOString().split('T')[0];
             const dailySales = salesHistory.filter(sale => {
-                // Periksa properti dateKey atau parse dari data text string
                 return sale.dateKey === today || (sale.date && sale.date.includes(today.split('-').reverse().join('/')));
             });
 
@@ -1171,21 +1155,16 @@
                 return;
             }
 
-            // Mulai buat baris CSV
             let csvRows = [];
-            
-            // 1. Header kolom
             csvRows.push("No Transaksi,Tanggal Waktu,Nama Barang,Qty,Harga Satuan,Total Transaksi");
 
-            // 2. Isi data
             dailySales.forEach(sale => {
                 sale.items.forEach(item => {
                     csvRows.push(`${sale.id},${sale.date},"${item.name.replace(/"/g, '""')}",${item.qty},${item.sellPrice},${item.sellPrice * item.qty}`);
                 });
             });
 
-            // Satukan menjadi file CSV
-            const csvString = "\uFEFF" + csvRows.join("\n"); // Menggunakan BOM agar Excel membaca UTF-8 karakter khusus secara benar
+            const csvString = "\uFEFF" + csvRows.join("\n");
             const blob = new Blob([csvString], { type: 'text/csv;charset=utf-8;' });
             const url = URL.createObjectURL(blob);
             
@@ -1197,7 +1176,6 @@
             document.body.removeChild(link);
         }
 
-        // RESET SELURUH DATA APLIKASI
         function resetAllAppData() {
             if (confirm("🚨 PERINGATAN KERAS! Anda yakin ingin menghapus seluruh data barang, stok, riwayat, dan kustomisasi toko? Tindakan ini tidak dapat dibatalkan.")) {
                 localStorage.clear();
